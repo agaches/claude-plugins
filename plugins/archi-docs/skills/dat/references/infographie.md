@@ -20,10 +20,10 @@ reçoit un lien vers elle.
 
 ## Espace de noms
 
-Un fichier SVG a besoin de l'attribut `xmlns` pour s'afficher. Le recopier tel que dans le gabarit,
-avec `&#58;` à la place du deux-points : c'est un identifiant, rien n'est téléchargé, mais
-`verifier_dat.py` refuse toute adresse web écrite en clair dans le fichier. Même précaution inutile
-ailleurs : le reste du SVG ne contient aucune adresse.
+Un fichier SVG a besoin de l'attribut `xmlns` pour s'afficher. Une déclaration d'espace de noms
+(`xmlns`, `xmlns:<préfixe>`) n'est pas une ressource externe : c'est un identifiant, rien n'est
+téléchargé. Un SVG standard la garde, écrite telle quelle comme dans le gabarit. Toute autre adresse
+web reste refusée.
 
 ## Gabarit
 
@@ -31,7 +31,7 @@ Remplacer les textes entre crochets, garder un bloc par idée, ajuster `height` 
 de blocs.
 
 ```svg
-<svg xmlns="http&#58;//www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img">
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img">
   <title>[Sujet de l'infographie]</title>
   <desc>Source : [chemin de la page source]</desc>
   <style>

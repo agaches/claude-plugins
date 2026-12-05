@@ -1,6 +1,6 @@
 {
   "name": "archi-docs",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Documentation d'architecture avec Claude : ADR et dossier d'architecture (DAT) page par page, avec schémas LikeC4 et Mermaid, à partir de vos modèles copiés dans le projet.",
   "author": {
     "name": "agaches"

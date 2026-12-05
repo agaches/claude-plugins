@@ -21,6 +21,11 @@ REQUIS_MODELE = ("schema", "niveau", "type", "titre", "cible")
 REQUIS_PAGE = ("niveau", "type")
 _NON_AUTONOME = ("http://", "https://", 'xlink:href="http', "url(http", "@import", "<script", "<foreignobject")
 _COMMENTAIRE_XML = re.compile(r"<!--.*?-->", re.S)
+# Commentaires et CDATA sont reconnus pour être laissés tels quels ; seules les balises sont retouchées.
+_BALISAGE = re.compile(
+    r"""<!--.*?-->|<!\[CDATA\[.*?\]\]>|<[A-Za-z_](?:[^<>"']|"[^"]*"|'[^']*')*>""", re.S)
+_ATTRIBUT = re.compile(r"""([^\s=/<>"']+)(\s*=\s*)("[^"]*"|'[^']*')""")
+_ESPACE_DE_NOMS = re.compile(r"xmlns(?::[\w.-]+)?")
 _TITRE_SVG = re.compile(r"<title[\s/>]", re.I)
 _GROUPE = re.compile(r"""<g(?=[\s/>])(?:[^>"']|"[^"]*"|'[^']*')*>""")
 _CLASSE = re.compile(r"""\sclass\s*=\s*(?:"([^"]*)"|'([^']*)')""")
@@ -139,9 +144,20 @@ def _controler_page(racine, page, texte):
     return erreurs, avertissements
 
 
+def _sans_espaces_de_noms(texte):
+    """Texte du SVG où la valeur des attributs xmlns et xmlns:<préfixe> est vidée."""
+    def attribut(m):
+        return m[1] + m[2] + '""' if _ESPACE_DE_NOMS.fullmatch(m[1]) else m[0]
+
+    def balisage(m):
+        return m[0] if m[0].startswith("<!") else _ATTRIBUT.sub(attribut, m[0])
+
+    return _BALISAGE.sub(balisage, texte)
+
+
 def _controler_svg(texte):
     erreurs, avertissements = [], []
-    bas = texte.lower()
+    bas = _sans_espaces_de_noms(texte).lower()
     if any(motif in bas for motif in _NON_AUTONOME):
         erreurs.append((0, "infographie non autonome"))
     utile = _COMMENTAIRE_XML.sub("", texte)
