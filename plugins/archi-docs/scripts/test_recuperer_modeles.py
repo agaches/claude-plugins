@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parent))
 
-from recuperer_modeles import lire_github, main, parser_source, retenir  # noqa: E402
+from recuperer_modeles import lire_github, main, parser_source, parser_source_chemin, retenir  # noqa: E402
 
 
 def faux_get(url):
@@ -173,6 +173,32 @@ class TestRecupererModeles(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("404", err)
         self.assertFalse(self.cible.exists())
+
+
+class TestSousDossier(unittest.TestCase):
+    """ACT-002 : sources avec sous-dossier."""
+
+    def test_parser_source_chemin_bords(self):
+        self.assertEqual(parser_source_chemin("o/r.git/a/b/@v1"), ("github", "o/r", "v1", "a/b"))
+        self.assertEqual(
+            parser_source_chemin("https://github.com/o/r/tree/v1/mes%20modeles/"),
+            ("github", "o/r", "v1", "mes modeles"),
+        )
+
+    def test_segments_refuses(self):
+        for source in ["o/r/a/../b", "o/r/./a", "o/r/a//b", "https://github.com/o/r/tree/v1/%2e%2e"]:
+            with self.assertRaisesRegex(ValueError, "chemin invalide", msg=source):
+                parser_source_chemin(source)
+
+    def test_url_contents_encodee(self):
+        vues = []
+
+        def get(url):
+            vues.append(url)
+            return json.dumps({"sha": "s"} if "/commits/" in url else []).encode()
+
+        lire_github("o/r", "v1", get, "mes modeles/v1")
+        self.assertEqual(vues[-1], "https://api.github.com/repos/o/r/contents/mes%20modeles/v1?ref=s")
 
 
 if __name__ == "__main__":
