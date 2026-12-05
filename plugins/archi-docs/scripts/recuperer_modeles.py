@@ -3,8 +3,10 @@
 
 Usage : recuperer_modeles.py <source> <cible> [--maj]
 
-<source> : dossier local, ou owner/repo, owner/repo@ref, https://github.com/owner/repo[/tree/<ref>].
-Copie les *.md de la racine, sauf README* et exemple*, puis écrit <cible>/SOURCE.md.
+<source> : dossier local, ou owner/repo[/chemin][@ref],
+https://github.com/owner/repo[/tree/<ref>[/<chemin>]] (dans cette forme, <ref> sans « / »).
+Copie les *.md et *.c4 du dossier (sans ses sous-dossiers), sauf README*, exemple* et SOURCE.md,
+puis écrit <cible>/SOURCE.md.
 """
 
 import argparse
@@ -16,6 +18,7 @@ import shutil
 import sys
 import tempfile
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 
@@ -39,11 +42,31 @@ def parser_source(source):
         if m and m.group(1).split("/")[0] not in (".", ".."):
             return ("github", m.group(1), m.group(2))
     raise ValueError(f"source non reconnue : {source} (attendu : dossier, owner/repo[@ref] ou URL GitHub)")
+_DEPOT_CHEMIN = re.compile(r"^([\w.-]+/[\w.-]+?)(?:\.git)?(?:/([^@]*))?(?:@(.+))?$")
+_URL_CHEMIN = re.compile(r"^https://github\.com/([\w.-]+/[\w.-]+?)(?:\.git)?(?:/tree/([^/]+)(?:/(.*))?)?/?$")
+
+
+def parser_source_chemin(source):
+    """Comme parser_source, avec le sous-dossier : (genre, depot, ref, chemin), chemin "" s'il n'y en a pas."""
+    if Path(source).exists() or source.startswith(("./", "../", "/", "~", ".\\", "..\\")):
+        return (*parser_source(source), "")
+    url = _URL_CHEMIN.match(source)
+    m = url or _DEPOT_CHEMIN.match(source)
+    if not m or m.group(1).split("/")[0] in (".", ".."):
+        return (*parser_source(source), "")
+    if url:
+        depot, ref, chemin = m.group(1), m.group(2), urllib.parse.unquote(m.group(3) or "")
+    else:
+        depot, chemin, ref = m.group(1), m.group(2) or "", m.group(3)
+    chemin = chemin.strip("/")
+    if chemin and any(segment in ("", ".", "..") for segment in chemin.split("/")):
+        raise ValueError(f"chemin invalide : {chemin}")
+    return ("github", depot, ref, chemin)
 
 
 def retenir(nom):
     bas = nom.lower()
-    return bas.endswith(".md") and bas != "source.md" and not bas.startswith(("readme", "exemple"))
+    return bas.endswith((".md", ".c4")) and bas != "source.md" and not bas.startswith(("readme", "exemple"))
 
 
 def lire_local(dossier):
@@ -59,13 +82,16 @@ def http_get_reseau(url):
         return reponse.read()
 
 
-def lire_github(depot, ref, http_get):
+def lire_github(depot, ref, http_get, chemin=""):
     """Renvoie (fichiers retenus, ref résolue, sha du commit)."""
     lire = lambda url: json.loads(http_get(url))  # noqa: E731
     if ref is None:
         ref = lire(API + depot)["default_branch"]
     sha = lire(f"{API}{depot}/commits/{ref}")["sha"]
-    entrees = lire(f"{API}{depot}/contents?ref={sha}")
+    dossier = "/" + urllib.parse.quote(chemin) if chemin else ""
+    entrees = lire(f"{API}{depot}/contents{dossier}?ref={sha}")
+    if not isinstance(entrees, list):
+        raise ValueError(f"{chemin or 'la racine'} n'est pas un dossier dans {depot}")
     fichiers = {
         e["name"]: http_get(e["download_url"])
         for e in sorted(entrees, key=lambda e: e["name"])
@@ -128,6 +154,7 @@ def main(argv=None, http_get=http_get_reseau):
     p.add_argument("--maj", action="store_true", help="met à jour des modèles déjà copiés")
     args = p.parse_args(argv)
     cible = Path(args.cible)
+    depot = chemin = ""
     try:
         if cible.exists() and any(cible.iterdir()):
             if not (cible / "SOURCE.md").exists():
@@ -137,17 +164,21 @@ def main(argv=None, http_get=http_get_reseau):
                 )
             if not args.maj:
                 raise ValueError(f"{cible} contient déjà des modèles ; relancer avec --maj pour les mettre à jour")
-        genre, depot, ref = parser_source(args.source)
+        genre, depot, ref, chemin = parser_source_chemin(args.source)
         if genre == "local":
             fichiers, ref, commit = lire_local(depot), "local", "non versionné"
         else:
-            fichiers, ref, commit = lire_github(depot, ref, http_get)
+            fichiers, ref, commit = lire_github(depot, ref, http_get, chemin)
         if not fichiers:
-            raise ValueError(f"aucun modèle trouvé dans {args.source} (*.md hors README et exemple)")
+            raise ValueError(f"aucun modèle trouvé dans {args.source} (*.md et *.c4 hors README et exemple)")
         anciens = _anciens_fichiers(cible / "SOURCE.md") if (cible / "SOURCE.md").exists() else []
         changes = ecrire(fichiers, cible, args.source, ref, commit, args.maj)
     except urllib.error.HTTPError as e:
-        print(f"erreur : GitHub a répondu {e.code} pour {e.url} (repo, ref ou droits d'accès ?)", file=sys.stderr)
+        if e.code == 404 and chemin:
+            detail = f" : sous-dossier {chemin} introuvable dans {depot} (repo, ref ou chemin ?)"
+        else:
+            detail = " (repo, ref ou droits d'accès ?)"
+        print(f"erreur : GitHub a répondu {e.code} pour {e.url}{detail}", file=sys.stderr)
         return 1
     except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
         print(f"erreur : {e}", file=sys.stderr)

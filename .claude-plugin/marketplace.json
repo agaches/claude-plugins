@@ -8,8 +8,8 @@
     {
       "name": "archi-docs",
       "source": "./plugins/archi-docs",
-      "description": "Documentation d'architecture avec Claude : ADR à partir de vos modèles (par défaut agaches/adr), copiés dans le projet. DAT à venir.",
-      "version": "0.1.0"
+      "description": "Documentation d'architecture avec Claude : ADR et dossier d'architecture (DAT) page par page, avec schémas LikeC4 et Mermaid, à partir de vos modèles copiés dans le projet.",
+      "version": "0.2.1"
     },
     {
       "name": "bento-mods",
